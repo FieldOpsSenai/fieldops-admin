@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import InspectionDetailPage from './InspectionDetailPage';
 import { inspecaoService } from '@/lib/api/services/inspecaoService';
 import { revisaoService } from '@/lib/api/services/revisaoService';
@@ -88,8 +88,38 @@ it('exibe o snapshot, respostas e metadados sem confundir conclusão com aprova�
   expect(screen.getByText('Não conforme')).toBeInTheDocument();
   expect(screen.getByText('Vazamento identificado')).toBeInTheDocument();
   expect(screen.getByText('evidencia.jpg')).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Evidência: evidencia.jpg' })).toHaveAttribute(
+    'src', '/api/v1/inspecoes/42/fotos/3/arquivo',
+  );
   expect(screen.queryByText('Aprovação confirmada nesta sessão.')).not.toBeInTheDocument();
   expect(screen.getByText(/versão 2/)).toBeInTheDocument();
+});
+
+it('exibe a foto sem vínculo, usa o proxy e mantém a aprovação bloqueada', async () => {
+  jest.mocked(revisaoService.snapshot).mockResolvedValue([{ ...item, evidenciaObrigatoria: true }]);
+  jest.mocked(revisaoService.evidencias).mockResolvedValue([{
+    id: 4, inspecaoId: 42, snapshotItemId: null, nomeArquivo: 'sem-item.jpg',
+    tipoConteudo: 'image/jpeg', dataUpload: '2026-12-02T12:00:00',
+    urlArquivo: 'https://api.example.test/api/v1/inspecoes/42/fotos/4/arquivo',
+  }]);
+  render(<InspectionDetailPage id={42} />);
+  const region = await screen.findByRole('region', { name: 'Evidências da inspeção' });
+  expect(within(region).getByRole('img')).toHaveAttribute('src', '/api/v1/inspecoes/42/fotos/4/arquivo');
+  expect(within(region).getByRole('link')).toHaveAttribute('href', '/api/v1/inspecoes/42/fotos/4/arquivo');
+  expect(screen.getByRole('button', { name: 'Revisar decisão' })).toBeDisabled();
+});
+
+it('informa falha da imagem e permite tentar novamente sem perder os metadados', async () => {
+  jest.mocked(revisaoService.evidencias).mockResolvedValue([{
+    id: 3, inspecaoId: 42, snapshotItemId: 70, nomeArquivo: 'foto.jpg',
+    tipoConteudo: 'image/jpeg', dataUpload: '2026-12-02T12:00:00',
+  }]);
+  render(<InspectionDetailPage id={42} />);
+  fireEvent.error(await screen.findByRole('img', { name: 'Evidência: foto.jpg' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar esta imagem');
+  expect(screen.getByText('foto.jpg')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar carregar novamente' }));
+  expect(screen.getByRole('img')).toHaveAttribute('src', '/api/v1/inspecoes/42/fotos/3/arquivo?tentativa=1');
 });
 
 it('exige confirmação explícita e usa o supervisor autenticado', async () => {

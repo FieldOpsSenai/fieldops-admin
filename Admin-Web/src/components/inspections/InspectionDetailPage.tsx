@@ -49,6 +49,44 @@ function answerLabel(answer: InspectionAnswer | undefined, type: string) {
   return value;
 }
 
+function EvidencePreview({ photo }: { photo: InspectionEvidence }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Use o proxy autenticado da web, inclusive se a API retornar uma URL absoluta.
+  const url = `/api/v1/inspecoes/${photo.inspecaoId}/fotos/${photo.id}/arquivo`;
+  const isImage = /^image\/(jpeg|png|webp|gif|avif|bmp)$/i.test(photo.tipoConteudo);
+
+  return (
+    <>
+      {isImage && !failed && (
+        // O otimizador do Next não encaminha o cookie de sessão ao proxy.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={attempt ? `${url}?tentativa=${attempt}` : url}
+          alt={`Evidência: ${photo.nomeArquivo}`}
+          loading="lazy"
+          className="my-3 max-h-80 w-full rounded-lg bg-white object-contain"
+          onError={() => setFailed(true)}
+        />
+      )}
+      {failed && (
+        <p role="alert" className="my-2 text-amber-900">
+          Não foi possível carregar esta imagem.{' '}
+          <button type="button" className="underline" onClick={() => {
+            setAttempt((value) => value + 1);
+            setFailed(false);
+          }}>
+            Tentar carregar novamente
+          </button>
+        </p>
+      )}
+      <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-teal-800 underline">
+        Abrir arquivo: {photo.nomeArquivo}
+      </a>
+    </>
+  );
+}
+
 function EvidenceList({ evidence }: { evidence: InspectionEvidence[] }) {
   return (
     <ul className="mt-2 space-y-2">
@@ -61,6 +99,7 @@ function EvidenceList({ evidence }: { evidence: InspectionEvidence[] }) {
           <span className="block text-slate-600">
             {photo.tipoConteudo} · {dateLabel(photo.dataUpload)}
           </span>
+          <EvidencePreview photo={photo} />
         </li>
       ))}
     </ul>
@@ -382,8 +421,8 @@ export default function InspectionDetailPage({ id }: { id: number }) {
             <section aria-label="Evidências da inspeção" className="rounded-xl border bg-white p-5">
               <h2 className="text-lg font-bold">Evidências</h2>
               <p className="mt-2 text-sm text-slate-600">
-                {detail.evidence.length} registro(s) retornado(s). A visualização das imagens ainda
-                não está disponível; os dados exibidos identificam os arquivos enviados.
+                {detail.evidence.length} arquivo(s) enviado(s). As fotos vinculadas aparecem junto
+                às respostas dos itens.
               </p>
               {!!orphanEvidence.length && (
                 <>
