@@ -28,6 +28,7 @@ export interface InspectionEvidence {
   nomeArquivo: string;
   tipoConteudo: string;
   dataUpload: string;
+  urlArquivo?: string | null;
 }
 
 export interface ReviewDecision {
